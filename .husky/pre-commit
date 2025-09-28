@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo "Executing pre-commit hook: Linting code..."
+
+npm run lint:fix
