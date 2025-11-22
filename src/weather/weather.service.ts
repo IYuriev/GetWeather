@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { WeatherResponse } from './types/weather-response.type';
+import { CacheService } from '../cache/cache.service';
+import { CacheKey } from '../constants/enums/cacheKey';
 
 @Injectable()
 export class WeatherService {
@@ -51,9 +53,20 @@ export class WeatherService {
     },
   };
 
-  constructor() {}
+  constructor(private readonly cacheService: CacheService) {}
 
-  getWeather(city: string): WeatherResponse {
-    return this.staticWeatherData[city];
+  async getWeather(city: string): Promise<WeatherResponse> {
+    const cacheKey = `${CacheKey.WEATHER}:${city}`;
+    const cachedData = await this.cacheService.get(cacheKey);
+
+    if (cachedData) {
+      return JSON.parse(cachedData) as WeatherResponse;
+    }
+
+    const result: WeatherResponse = this.staticWeatherData[city];
+
+    await this.cacheService.set(cacheKey, JSON.stringify(result));
+
+    return result;
   }
 }

@@ -41,7 +41,7 @@ export class NotificationService {
     );
 
     for (const sub of filteredSubscriptions) {
-      const weather = this.weatherService.getWeather(sub.city);
+      const weather = await this.weatherService.getWeather(sub.city);
       const token = await this.getTokenForSubscription(sub.id);
       const link = token ? `${this.unsubscribeUrl}/${token}` : '';
       const message = formatWeatherMessage(sub.city, weather, link);

@@ -9,7 +9,7 @@ export class WeatherController {
 
   @UsePipes(CityValidationPipe)
   @Get()
-  getWeather(@Query() dto: GetWeatherDto) {
-    return this.weatherService.getWeather(dto.city);
+  async getWeather(@Query() dto: GetWeatherDto) {
+    return await this.weatherService.getWeather(dto.city);
   }
 }
