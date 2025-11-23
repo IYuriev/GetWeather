@@ -1,5 +1,5 @@
 import { IsEmail, IsEnum, IsString, IsNotEmpty } from 'class-validator';
-import { SubscriptionFrequency } from '../types/subscription.type';
+import { Frequency } from '../entities/subscription.entity';
 
 export class CreateSubscriptionDto {
   @IsEmail()
@@ -10,7 +10,7 @@ export class CreateSubscriptionDto {
   @IsNotEmpty()
   city: string;
 
-  @IsEnum(SubscriptionFrequency)
+  @IsEnum(Frequency)
   @IsNotEmpty()
-  frequency: SubscriptionFrequency;
+  frequency: Frequency;
 }

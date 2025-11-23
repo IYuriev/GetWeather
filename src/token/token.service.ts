@@ -1,37 +1,32 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
-
-export type Token = {
-  id: number;
-  token: string;
-  subscriptionId: number;
-  createdAt: Date;
-};
+import { Token } from './entities/token.entity';
 
 @Injectable()
 export class TokenService {
-  private tokens: Map<string, Token> = new Map();
-  private nextTokenId: number = 1;
-
-  constructor() {}
+  constructor(
+    @InjectRepository(Token)
+    private readonly tokenRepository: Repository<Token>,
+  ) {}
 
   async createConfirmToken(subscriptionId: number): Promise<string> {
     const token = randomUUID();
-    const tokenId = this.nextTokenId++;
 
-    const tokenData: Token = {
-      id: tokenId,
+    const tokenEntity = this.tokenRepository.create({
       token,
       subscriptionId,
-      createdAt: new Date(),
-    };
+    });
 
-    this.tokens.set(token, tokenData);
+    await this.tokenRepository.save(tokenEntity);
     return token;
   }
 
   async getValidToken(token: string): Promise<Token> {
-    const dbToken = this.tokens.get(token);
+    const dbToken = await this.tokenRepository.findOne({
+      where: { token },
+    });
 
     if (!dbToken) {
       throw new BadRequestException('Invalid token');
@@ -43,11 +38,10 @@ export class TokenService {
   async getTokenBySubscriptionId(
     subscriptionId: number,
   ): Promise<string | null> {
-    for (const tokenData of this.tokens.values()) {
-      if (tokenData.subscriptionId === subscriptionId) {
-        return tokenData.token;
-      }
-    }
-    return null;
+    const tokenEntity = await this.tokenRepository.findOne({
+      where: { subscriptionId },
+    });
+
+    return tokenEntity?.token || null;
   }
 }
