@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
-import { Email } from '../constants/enums/email';
+import { Email } from './enums/email.enum';
 
 @Injectable()
 export class EmailService {

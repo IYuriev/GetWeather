@@ -1,34 +1,27 @@
-import { Injectable } from '@nestjs/common';
-
-type CacheEntry = {
-  value: string;
-  expiresAt: number;
-};
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import Redis from 'ioredis';
 
 @Injectable()
-export class CacheService {
-  private cache: Map<string, CacheEntry> = new Map();
-  private readonly DEFAULT_TTL = 300;
+export class CacheService implements OnModuleDestroy {
+  private readonly client: Redis;
+  private DEFAULT_TTL = 300;
 
-  constructor() {}
+  constructor(private readonly config: ConfigService) {
+    const redisUrl = this.config.get<string>('REDIS_URL');
+    if (!redisUrl) throw new Error('Failed to connect to Redis');
+    this.client = new Redis(redisUrl);
+  }
 
-  async set(key: string, value: string, ttl?: number): Promise<void> {
-    const expiresAt = Date.now() + (ttl || this.DEFAULT_TTL) * 1000;
-    this.cache.set(key, { value, expiresAt });
+  async set(key: string, value: string): Promise<void> {
+    await this.client.set(key, value, 'EX', this.DEFAULT_TTL);
   }
 
   async get(key: string): Promise<string | null> {
-    const entry = this.cache.get(key);
+    return this.client.get(key);
+  }
 
-    if (!entry) {
-      return null;
-    }
-
-    if (entry.expiresAt < Date.now()) {
-      this.cache.delete(key);
-      return null;
-    }
-
-    return entry.value;
+  async onModuleDestroy() {
+    await this.client.quit();
   }
 }
