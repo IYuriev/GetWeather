@@ -1,23 +1,27 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { NotificationFrequency } from '../constants/enums/subscription';
+import { NotificationFrequency } from './enums/notification-frequency.enum';
 import { EmailService } from '../email/email.service';
-import { SubscriptionService } from '../subscription/subscription.service';
-import { TokenService } from '../token/token.service';
 import { formatWeatherMessage } from '../utils/notification/notification.format';
 import { WeatherService } from '../weather/weather.service';
-import { SubscriptionFrequency } from '../subscription/types/subscription.type';
+import {
+  Subscription,
+  Frequency,
+} from '../subscription/entities/subscription.entity';
 
 @Injectable()
 export class NotificationService {
-  private readonly unsubscribeUrl: string =
-    'http://localhost:3000/api/subscriptions/unsubscribe';
+  private readonly unsubscribeUrl = this.config.get<string>('UNSUBSCRIBE_URL');
 
   constructor(
-    private readonly subscriptionService: SubscriptionService,
-    private readonly tokenService: TokenService,
+    @InjectRepository(Subscription)
+    private readonly subscriptionRepository: Repository<Subscription>,
     private readonly emailService: EmailService,
     private readonly weatherService: WeatherService,
+    private readonly config: ConfigService,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR)
@@ -31,28 +35,18 @@ export class NotificationService {
   }
 
   private async notifySubscribers(frequency: NotificationFrequency) {
-    const subscriptions = this.subscriptionService.getConfirmedSubscriptions();
-    const filteredSubscriptions = subscriptions.filter(
-      (sub) =>
-        sub.frequency ===
-        (frequency === NotificationFrequency.HOURLY
-          ? SubscriptionFrequency.HOURLY
-          : SubscriptionFrequency.DAILY),
-    );
+    const subscriptions = await this.subscriptionRepository.find({
+      where: { confirmed: true, frequency: frequency as unknown as Frequency },
+      relations: ['tokens'],
+    });
 
-    for (const sub of filteredSubscriptions) {
+    for (const sub of subscriptions) {
       const weather = await this.weatherService.getWeather(sub.city);
-      const token = await this.getTokenForSubscription(sub.id);
-      const link = token ? `${this.unsubscribeUrl}/${token}` : '';
+      const token = sub.tokens[0]?.token;
+      const link = `${this.unsubscribeUrl}/${token}`;
       const message = formatWeatherMessage(sub.city, weather, link);
 
       await this.emailService.sendForecastEmail(sub.email, sub.city, message);
     }
-  }
-
-  private async getTokenForSubscription(
-    subscriptionId: number,
-  ): Promise<string | null> {
-    return await this.tokenService.getTokenBySubscriptionId(subscriptionId);
   }
 }

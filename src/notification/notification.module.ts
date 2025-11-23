@@ -1,20 +1,21 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { NotificationService } from './notification.service';
-import { EmailModule } from '../email/email.module';
-import { WeatherModule } from '../weather/weather.module';
-import { SubscriptionModule } from '../subscription/subscription.module';
-import { TokenModule } from '../token/token.module';
+import { EmailService } from 'src/email/email.service';
+import { WeatherService } from 'src/weather/weather.service';
+import { AppHttpModule } from 'src/app-http/app-http.module';
+import { CacheModule } from 'src/cache/cache.module';
+import { CityModule } from 'src/city/city.module';
+import { Subscription } from 'src/subscription/entities/subscription.entity';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
-    EmailModule,
-    WeatherModule,
-    SubscriptionModule,
-    TokenModule,
+    TypeOrmModule.forFeature([Subscription]),
+    AppHttpModule,
+    CacheModule,
+    CityModule,
   ],
   exports: [NotificationService],
-  providers: [NotificationService],
+  providers: [NotificationService, EmailService, WeatherService],
 })
 export class NotificationModule {}
