@@ -1,72 +1,40 @@
 import { Injectable } from '@nestjs/common';
-import { WeatherResponse } from './types/weather-response.type';
+import { ConfigService } from '@nestjs/config';
+import { AppHttpService } from '../app-http/app-http.service';
 import { CacheService } from '../cache/cache.service';
-import { CacheKey } from '../constants/enums/cacheKey';
+import { CacheKey } from '../cache/enums/cache-key.enum';
+import { WeatherApiEndpoint } from './enums/weather-api-endpoint.enum';
+import { WeatherResponse } from './types/weather-response.type';
+import { WeatherData } from './types/weather-data.type';
 
 @Injectable()
 export class WeatherService {
-  private readonly staticWeatherData: Record<string, WeatherResponse> = {
-    Kyiv: {
-      temperature: 20,
-      humidity: 50,
-      description: 'Sunny',
-    },
-    Lviv: {
-      temperature: 18,
-      humidity: 60,
-      description: 'Partly Cloudy',
-    },
-    Odesa: {
-      temperature: 22,
-      humidity: 55,
-      description: 'Clear',
-    },
-    Kharkiv: {
-      temperature: 19,
-      humidity: 45,
-      description: 'Sunny',
-    },
-    Dnipro: {
-      temperature: 21,
-      humidity: 50,
-      description: 'Clear',
-    },
-    London: {
-      temperature: 15,
-      humidity: 70,
-      description: 'Cloudy',
-    },
-    Paris: {
-      temperature: 17,
-      humidity: 65,
-      description: 'Partly Cloudy',
-    },
-    NewYork: {
-      temperature: 16,
-      humidity: 60,
-      description: 'Cloudy',
-    },
-    Tokyo: {
-      temperature: 23,
-      humidity: 75,
-      description: 'Rainy',
-    },
-  };
+  private readonly API_KEY: string;
+  private readonly WEATHER_API_URL: string;
 
-  constructor(private readonly cacheService: CacheService) {}
+  constructor(
+    private readonly appHttpService: AppHttpService,
+    private readonly config: ConfigService,
+    private readonly cacheService: CacheService,
+  ) {
+    this.API_KEY = this.config.get<string>('API_KEY', '');
+    this.WEATHER_API_URL = this.config.get<string>('WEATHER_API_URL', '');
+  }
 
   async getWeather(city: string): Promise<WeatherResponse> {
     const cacheKey = `${CacheKey.WEATHER}:${city}`;
     const cachedData = await this.cacheService.get(cacheKey);
+    if (cachedData) return JSON.parse(cachedData) as WeatherResponse;
 
-    if (cachedData) {
-      return JSON.parse(cachedData) as WeatherResponse;
-    }
-
-    const result: WeatherResponse = this.staticWeatherData[city];
+    const url = `${this.WEATHER_API_URL}${WeatherApiEndpoint.CURRENT}?key=${this.API_KEY}&q=${city}&aqi=yes`;
+    const data = await this.appHttpService.get<WeatherData>(url);
+    const result = {
+      temperature: data.current.temp_c,
+      humidity: data.current.humidity,
+      description: data.current.condition.text,
+    };
 
     await this.cacheService.set(cacheKey, JSON.stringify(result));
-
     return result;
   }
 }
