@@ -23,7 +23,7 @@
 
 ## 📦 Технології (план)
 - **Backend**: Node.js, NestJS, TypeScript  
-- **Database**: PostgreSQL + Prisma
+- **Database**: PostgreSQL + TypeORM
 - **Email**: Nodemailer
 - **Weather API**:  weatherapi.com  
 - **Інфраструктура**: GitHub Actions (CI/CD), Docker 
