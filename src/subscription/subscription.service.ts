@@ -1,44 +1,50 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { EmailService } from '../email/email.service';
 import { TokenService } from '../token/token.service';
-import { Subscription } from './types/subscription.type';
+import { Subscription } from './entities/subscription.entity';
 
 @Injectable()
 export class SubscriptionService {
-  private subscriptions: Map<number, Subscription> = new Map();
-  private nextSubscriptionId: number = 1;
-
   constructor(
+    @InjectRepository(Subscription)
+    private readonly subscriptionRepository: Repository<Subscription>,
     private readonly tokenService: TokenService,
     private readonly emailService: EmailService,
   ) {}
 
   async subscribe(dto: CreateSubscriptionDto) {
-    const existing = Array.from(this.subscriptions.values()).find(
-      (sub) =>
-        sub.email === dto.email &&
-        sub.city === dto.city &&
-        sub.frequency === dto.frequency,
-    );
+    const existing = await this.subscriptionRepository.findOne({
+      where: {
+        email: dto.email,
+        city: dto.city,
+        frequency: dto.frequency,
+      },
+    });
 
     if (existing) {
       throw new ConflictException('Email already subscribed');
     }
 
-    const subscription: Subscription = {
-      id: this.nextSubscriptionId++,
+    const subscription = this.subscriptionRepository.create({
       email: dto.email,
       city: dto.city,
       frequency: dto.frequency,
       confirmed: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
+    });
 
-    this.subscriptions.set(subscription.id, subscription);
+    const savedSubscription =
+      await this.subscriptionRepository.save(subscription);
 
-    const token = await this.tokenService.createConfirmToken(subscription.id);
+    const token = await this.tokenService.createConfirmToken(
+      savedSubscription.id,
+    );
     await this.emailService.sendEmail(dto.email, token);
 
     return { message: 'Subscription successful. Confirmation email sent.' };
@@ -47,14 +53,16 @@ export class SubscriptionService {
   async confirm(token: string) {
     const dbToken = await this.tokenService.getValidToken(token);
 
-    const subscription = this.subscriptions.get(dbToken.subscriptionId);
+    const subscription = await this.subscriptionRepository.findOne({
+      where: { id: dbToken.subscriptionId },
+    });
+
     if (!subscription) {
-      throw new Error('Subscription not found');
+      throw new NotFoundException('Subscription not found');
     }
 
     subscription.confirmed = true;
-    subscription.updatedAt = new Date();
-    this.subscriptions.set(subscription.id, subscription);
+    await this.subscriptionRepository.save(subscription);
 
     return { message: 'Subscription confirmed successfully' };
   }
@@ -62,14 +70,21 @@ export class SubscriptionService {
   async unsubscribe(token: string) {
     const dbToken = await this.tokenService.getValidToken(token);
 
-    this.subscriptions.delete(dbToken.subscriptionId);
+    const result = await this.subscriptionRepository.delete(
+      dbToken.subscriptionId,
+    );
+
+    if (result.affected === 0) {
+      throw new NotFoundException('Subscription not found');
+    }
 
     return { message: 'Unsubscribed successfully' };
   }
 
-  getConfirmedSubscriptions(): Subscription[] {
-    return Array.from(this.subscriptions.values()).filter(
-      (sub) => sub.confirmed === true,
-    );
+  async getConfirmedSubscriptions(): Promise<Subscription[]> {
+    return this.subscriptionRepository.find({
+      where: { confirmed: true },
+      relations: ['tokens'],
+    });
   }
 }
